@@ -9,6 +9,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "
 import random
 import string
 import threading
+import time  # NEW: timing for the 100k scale test.
 import unittest
 
 from checker import Checker
@@ -72,6 +73,60 @@ class SolutionOnlyTest(unittest.TestCase):
         for t in threads:
             t.join()
         self.assertEqual(mismatches, [])
+
+    # NEW: adversarial, state. Repeated calls agree, and reads never change the dictionary or the length index.
+    def test_repeated_calls_do_not_mutate_state(self) -> None:
+        words = {"cat": 10, "bat": 30, "hat": 30, "cart": 99}
+        snapshot = list(words.items())
+        checker = Checker(words)
+        index = {length: list(ws) for length, ws in checker.words_by_length.items()}
+        first = checker.suggest("cat")
+        checker.suggest("cat").clear()  # editing a returned list must not leak into later calls
+        for _ in range(3):
+            self.assertEqual(checker.suggest("cat"), first)
+            self.assertEqual(checker.suggest_brute_force("cat"), first)
+        checker.suggest("zzzzzzzz", max_distance=1)  # lengths 7-9 are absent: a read must not add them
+        self.assertEqual(list(words.items()), snapshot)
+        self.assertEqual(dict(checker.words_by_length), index)
+
+    # NEW: adversarial, ordering. Insertion order must not change a tie-break, even where k cuts a tie group.
+    def test_dictionary_order_does_not_change_ties(self) -> None:
+        items = [("bat", 5), ("cat", 5), ("hat", 5), ("mat", 9), ("rat", 5), ("at", 5), ("rats", 5)]
+        rng = random.Random(4)
+        for _ in range(20):
+            rng.shuffle(items)
+            checker = Checker(dict(items))
+            self.assertEqual(checker.suggest("xat", 1, 4), ["mat", "at", "bat", "cat"], items)
+            self.assertEqual(checker.suggest_brute_force("xat", 1, 4), ["mat", "at", "bat", "cat"], items)
+
+    # NEW: adversarial, boundaries. Exact threshold at both ends of the length range, empty word, case, d < 0.
+    def test_exact_threshold_empty_word_case_and_negative_distance(self) -> None:
+        checker = Checker({"": 5, "abcd": 1, "abcde": 9, "Ab": 7})
+        # "Ab" is 1 edit (case counts); "" (len 0) and "abcd" (len 4) are exactly 2; "abcde" is 3.
+        self.assertEqual(checker.suggest("ab", max_distance=2), ["Ab", "", "abcd"])
+        self.assertEqual(checker.suggest_brute_force("ab", max_distance=2), ["Ab", "", "abcd"])
+        self.assertEqual(checker.suggest("", max_distance=0), [""])  # empty query matches the empty word
+        self.assertEqual(checker.suggest("AB", max_distance=0), [])  # d = 0 is exact and case-sensitive
+        self.assertEqual(checker.suggest("ab", max_distance=-1), [])  # negative distance matches nothing
+        self.assertEqual(checker.suggest_brute_force("ab", max_distance=-1), [])
+
+    # NEW: adversarial, scale. 100k unique random words (2x the given limit), dense enough to add near-ties.
+    def test_scale_100k_words(self) -> None:
+        rng = random.Random(3)
+        words = {}
+        while len(words) < 100_000:
+            words["".join(rng.choices(string.ascii_lowercase, k=rng.randint(3, 10)))] = rng.randint(1, 1000)
+        planted = {"speling": "spelling", "checkr": "checker", "dictionry": "dictionary", "frequncy": "frequency",
+                   "distanse": "distance", "sugest": "suggest", "lengh": "length", "indexs": "index",
+                   "korrect": "correct", "matchs": "matches"}
+        words.update({target: 10**6 for target in planted.values()})
+        checker = Checker(words)
+        start = time.perf_counter()
+        for typo, target in planted.items():  # each typo is 1 edit from a planted, most frequent word
+            self.assertEqual(checker.suggest(typo)[0], target, typo)
+        elapsed = time.perf_counter() - start
+        self.assertLess(elapsed, 6.0, f"10 queries on 100k words took {elapsed:.2f}s")
+        self.assertEqual(checker.suggest("speling"), checker.suggest_brute_force("speling"))
 
 
 if __name__ == "__main__":

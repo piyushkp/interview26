@@ -28,9 +28,10 @@ Negate frequency to sort it descending; add the word as a final key for stable t
 
 **AI prompt:**
 ```text
-Solve this with dynamic programming: compute the edit distance to every word, keep words within
-max_distance, and sort by distance, then higher frequency, then A to Z. Return the first k, or an empty
-list if k is zero or less or nothing matches.
+In checker.py, implement `suggest_brute_force(self, word: str, max_distance: int = 2,
+max_suggestions: int = 5) -> List[str]`. Use dynamic programming to get the full edit distance to every
+dictionary word, and keep words within max_distance. Sort by distance, then higher frequency, then A to Z.
+Return the first max_suggestions words, or an empty list if the limit is zero or less or nothing matches.
 ```
 
 **Data structures:**
@@ -58,9 +59,11 @@ Time **O(N·L² + C log C)**, space **O(L² + C)**. Bottleneck: the full DP for 
 
 **AI prompt:**
 ```text
-Solve this with pruned dynamic programming: only check words within max_distance of the typo's length,
-stop each distance once a row passes max_distance, and keep the top k in a heap. Match the brute force
-exactly, even for typos shorter than max_distance.
+In checker.py, speed up `suggest(self, word: str, max_distance: int = 2, max_suggestions: int = 5)
+-> List[str]` from O(N·L²) to O(N_d·L·d); the bottleneck is a full DP per word. Use pruned DP: scan only
+lengths within max_distance, not below 0, and stop each DP once a row passes max_distance. Keep the top k
+in a heap, and return an empty list if k is zero or less. Keep public signatures unchanged and match the
+brute force exactly.
 ```
 
 **Data structures:**
@@ -110,7 +113,7 @@ Expected answers (measured):
 
 Uncommented the given tests (`test_basic_suggestion`, `test_multiple_misspellings`,
 `test_large_dictionary_performance`) and filled in the two `????` values. The original tests alone cover **89%** of the solution; with the tests added, every scenario below has a test and
-`./run.sh coverage` reports **100% line and branch coverage** of `distance.py` and `checker.py` (14 tests).
+`./run.sh coverage` reports **100% line and branch coverage** of `distance.py` and `checker.py` (18 tests).
 
 **Gaps in the original tests, exposed by our implementation**
 - **`bounded_compute` had no tests at all.** It's new, and its three exits (length gap, early exit, final cap) can each be wrong while `suggest` still looks fine. The missing cap was a real bug in my first version, caught only by E16/E18.
@@ -154,6 +157,10 @@ Uncommented the given tests (`test_basic_suggestion`, `test_multiple_misspelling
 | E29 | suggest_brute_force | k = 0 or negative | → `[]` | `test_brute_force_non_positive_limit` |
 | E30 | suggest | Optimized == brute force | 30 random dictionaries × 20 queries × 4 (d, k) | `test_suggest_matches_brute_force` |
 | E31 | suggest | Concurrent calls from 8 threads return identical results | 50,084 words, 8 × 250 queries | `test_concurrent_suggest_is_consistent` |
+| E32 | suggest | Repeated calls agree; reads never change the dictionary or the length index | `"cat"` × 4 → same list; a missing length adds no key | `test_repeated_calls_do_not_mutate_state` |
+| E33 | suggest | Dictionary order can't change a tie, even where k cuts a tie group | `"xat"`, d=1, k=4, 20 shuffles → `[mat, at, bat, cat]` | `test_dictionary_order_does_not_change_ties` |
+| E34 | suggest | Exact threshold at both length-range ends, empty word, case, d < 0 | `"ab"`, d=2 → `[Ab, "", abcd]`; `""`, d=0 → `[""]`; `"AB"`, d=0 → `[]`; d=-1 → `[]` | `test_exact_threshold_empty_word_case_and_negative_distance` |
+| E35 | suggest | 100,010 random words: 10 one-edit typos find the planted word, and match the brute force | measured 1.3 s (bound 6 s) | `test_scale_100k_words` |
 
 Not tested (by design): the dictionary changing after `Checker` is built (the length index would be stale).
 
@@ -186,3 +193,6 @@ checker.py. Line and branch coverage must be 100%. Add tests only; don't change 
 - `range(len - d, len + d + 1)`: the upper bound is exclusive, and clamp the lower bound at 0.
 - The length index goes stale if the dictionary changes after `Checker` is built.
 - Check by hand: "teh" → "the" is distance **2** (no transposition in Levenshtein), and an exact match ranks first.
+- AI review: accept the length index, the two-row DP and the heap over `(dist, -freq, word)`. Change
+  `words_by_length[length]` to `.get(length, [])`, since a defaultdict read adds keys. Change a heap `key=` that
+  drops the word, since ties then follow dictionary order. Reject a changed signature, edited given tests, or a swap counted as 1 edit.

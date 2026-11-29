@@ -13,9 +13,11 @@ class MaxUniqueSolver:
     def __init__(self, word_list: WordList):
         self.word_list = word_list
 
-    # AI prompt: "Solve this with branch-and-bound backtracking over bitmasks: use one word per bitmask so
-    #   anagrams count once, drop overlapping words after each pick, and cut a branch when the rest can't
-    #   beat the best. Match the brute force's total; greedy longest-first misses it."
+    # AI prompt: "In solver.py, implement `solve(self) -> List[str]` and keep every public signature
+    #   unchanged. The bottleneck is trying all 2^n subsets; cut it to O(2^u) by
+    #   branch-and-bound backtracking over u distinct letter bitmasks. After each pick, drop
+    #   words sharing its letters, and prune when the letters left can't beat the best. Return
+    #   an empty list if no valid word has a letter, and match the brute force's total."
     # Optimized: bitmask DFS over words that are still compatible, with an upper-bound prune.
     # Time O(2^u) worst case, far less in practice because each pick removes every overlapping word
     # and branches that can't beat the best are cut; Space O(u·A) for the candidate lists on the stack.
@@ -42,12 +44,13 @@ class MaxUniqueSolver:
                 best["count"], best["masks"] = count, list(chosen)
             if best["count"] == alphabet_size:  # can't do better than every character
                 return
-            reachable = used
-            for m in candidates:
-                reachable |= m
-            if bin(reachable).count("1") <= best["count"]:  # bound: even taking everything left can't win
-                return
+            suffix = [0] * (len(candidates) + 1)  # suffix[i] = letters in candidates[i:], O(u) per call
+            for i in range(len(candidates) - 1, -1, -1):
+                suffix[i] = suffix[i + 1] | candidates[i]
             for i, m in enumerate(candidates):
+                # Bound before the O(u) filter: if candidates[i:] can't win, later ones can't either.
+                if bin(used | suffix[i]).count("1") <= best["count"]:
+                    return
                 rest = [c for c in candidates[i + 1:] if c & m == 0]  # O(u) filter per pick
                 chosen.append(m)
                 search(rest, used | m, chosen)
@@ -59,9 +62,10 @@ class MaxUniqueSolver:
         return [word_for_mask[m] for m in best["masks"]]
 
     # NEW: brute force kept so tests can compare it with the optimized solve.
-    # AI prompt: "Solve this with backtracking: for each word, try both skipping and taking it, but take it
-    #   only if it shares no character with the words picked so far. Return the group with the most unique
-    #   characters, or an empty list if there are no valid words; any best group is fine on a tie."
+    # AI prompt: "In solver.py, add `solve_brute_force(self) -> List[str]` to MaxUniqueSolver. Solve this
+    #   with backtracking: for each valid word, try skipping it, then taking it only if it
+    #   shares no character with the words picked so far. Return the group with the most unique
+    #   characters, an empty list if no valid word has a character, and any best group on a tie."
     # Brute force: try every subset with include/exclude recursion, checking pairwise compatibility.
     # Time O(2^n · n), Space O(n) recursion depth.
     def solve_brute_force(self) -> List[str]:

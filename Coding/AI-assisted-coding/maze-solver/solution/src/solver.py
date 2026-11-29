@@ -16,9 +16,11 @@ class Solver:
     def __init__(self, maze: Maze) -> None:
         self.maze = maze
 
-    # AI prompt: "Solve this with BFS, treating each open cell as a node linked to the cells get_neighbors
-    #   returns, since every move costs one step. Use a queue and a parent map, marking cells when queued.
-    #   Return the path from start to end, as short as the brute force's, or None if the end is unreachable."
+    # AI prompt: "In solver.py, implement `solve(self) -> Optional[List[Position]]`. Every move costs one
+    #   step, so replace the brute force's exponential walk over all paths with BFS in O(V + E),
+    #   each cell a node linked to its get_neighbors. Use a queue and a parent map, marking
+    #   cells when queued. Keep every public signature unchanged, match the brute force's path
+    #   length, and return None if the end is unreachable."
     # Optimized: BFS from S, marking each cell when it is queued. Time O(V + E), Space O(V)
     def solve(self) -> Optional[List[Position]]:
         # CHANGED (original solver.py lines 12-13): implemented. Old code:
@@ -47,9 +49,11 @@ class Solver:
         return path
 
     # NEW: brute force kept so tests can compare it with the optimized solve.
-    # AI prompt: "Solve this with backtracking: from the start, walk every simple path using get_neighbors,
-    #   so one-way cells are respected, and undo each step after exploring it. Keep the shortest path that
-    #   reaches the end, or return None if none does."
+    # AI prompt: "In solver.py, add `solve_brute_force(self) -> Optional[List[Position]]` to Solver. Solve
+    #   this with backtracking, treating each cell as a node linked to the cells get_neighbors
+    #   returns, so one-way cells are respected. Walk every path from the start, skip cells
+    #   already on the path, and undo each step after exploring it. Return the shortest path
+    #   from start to end, or None if the end is unreachable."
     # Brute force: try every simple path from S, keep the shortest. Time O(P·L), Space O(V) recursion depth
     def solve_brute_force(self) -> Optional[List[Position]]:
         best: Optional[List[Position]] = None

@@ -1,4 +1,5 @@
-# NEW FILE: not in the original. Tests the solution-only method (solve_brute_force), scale and concurrency.
+# NEW FILE: not in the original. Tests the solution-only method (solve_brute_force), scale, concurrency and
+# adversarial cases.
 """Solution-only checks: optimized solve must agree with the brute force, scale, and be thread-safe."""
 
 import os
@@ -14,7 +15,7 @@ import unittest
 
 from solver import MaxUniqueSolver
 from word_list import WordList
-from words import get_large_words
+from words import get_large_words, get_wordle_words  # NEW: get_wordle_words for the shuffle test
 
 
 class SolutionOnlyTest(unittest.TestCase):
@@ -63,6 +64,49 @@ class SolutionOnlyTest(unittest.TestCase):
         for t in threads:
             t.join()
         self.assertEqual(results, [expected] * 8)
+
+    # NEW: boundary - alphabet of size 0 and 1, so the full-alphabet early stop fires at 0 and at 1.
+    def test_alphabet_size_zero_and_one(self) -> None:
+        for words, alphabet, expected in [(["", "a"], "", []), (["a", "a", "aa", ""], "a", ["a"])]:
+            solver = MaxUniqueSolver(WordList(words, alphabet))
+            self.assertEqual(solver.solve(), expected)
+            self.assertEqual(solver.solve_brute_force(), expected)
+
+    # NEW: state - calling twice gives the same answer, and neither the input nor the WordList changes.
+    def test_repeated_calls_leave_inputs_unchanged(self) -> None:
+        words = ["abc", "cab", "de", "aef", "bgh", "cd", "aa"]
+        wl = WordList(words, "abcdefgh")
+        solver = MaxUniqueSolver(wl)
+        first = solver.solve()
+        first_brute = solver.solve_brute_force()
+        first.append("zz")  # mutating a returned list must not leak into the next call
+        self.assertEqual(solver.solve(), first[:-1])
+        self.assertEqual(solver.solve_brute_force(), first_brute)
+        self.assertEqual(words, ["abc", "cab", "de", "aef", "bgh", "cd", "aa"])
+        self.assertEqual(wl.valid_words(), ["abc", "cab", "de", "aef", "bgh", "cd"])
+
+    # NEW: ordering - shuffled input gives the same exact total (the given tests only check >= 20).
+    def test_shuffled_input_gives_same_total(self) -> None:
+        words, alphabet = get_wordle_words()
+        wl = WordList(words, alphabet)
+        expected = wl.total_unique_chars(MaxUniqueSolver(wl).solve_brute_force())
+        large, _ = get_large_words()
+        for seed in range(3):
+            rng = random.Random(seed)
+            for shuffled, total in [(rng.sample(words, len(words)), expected), (rng.sample(large, len(large)), 22)]:
+                wl = WordList(shuffled, alphabet)
+                self.assertEqual(wl.total_unique_chars(MaxUniqueSolver(wl).solve()), total)
+
+    # NEW: scale - 100,000 words that never use "z", so the full-alphabet early stop can't fire.
+    def test_scale_100k_words_with_unused_letter(self) -> None:
+        rng = random.Random(11)
+        words = ["".join(rng.sample(string.ascii_lowercase[:25], rng.randint(2, 6))) for _ in range(100000)]
+        wl = WordList(words, string.ascii_lowercase)
+        start = time.time()
+        result = MaxUniqueSolver(wl).solve()
+        elapsed = time.time() - start
+        self.assertEqual(wl.total_unique_chars(result), 25)
+        self.assertLess(elapsed, 3.0, f"took {elapsed:.2f}s")
 
 
 if __name__ == "__main__":

@@ -19,11 +19,12 @@ class Kitchen:
     def chefs(self) -> list[Chef]:
         return self._chefs
 
-    # AI prompt: "Solve this with branch-and-bound backtracking: dishes of the same recipe are
-    #   interchangeable, so only try distinct recipe sequences, schedule each greedily, and stop once one
-    #   hits the lower bound. Match the brute force's makespan; an empty order gives an empty schedule."
-    # Optimized: search distinct recipe orderings only, and stop once a schedule hits the lower bound.
-    # Time O(M·S·C) worst case, usually far less; Space O(S + n)
+    # AI prompt: "In kitchen.py, implement `Kitchen.schedule(self, order: Order) -> Schedule`; keep all public
+    #   signatures. Cut the n! bottleneck to O(M·S·C) with branch-and-bound backtracking on an explicit stack
+    #   over the M distinct recipe orders. Fill each with the same greedy list scheduling, undo each choice,
+    #   and stop at the lower bound. Match the brute force's makespan exactly; no dishes gives an empty schedule."
+    # Optimized: depth-first search over distinct recipe orderings only, with an explicit stack, and stop
+    # once a schedule hits the lower bound. Time O(M·S·C) worst case, usually far less; Space O(S + n)
     def schedule(self, order: Order) -> Schedule:
         # CHANGED (original kitchen.py line 17): implemented. Old code:
         #     raise NotImplementedError("Kitchen.schedule is not implemented yet")
@@ -34,10 +35,10 @@ class Kitchen:
         remaining = [len(groups[r]) for r in recipes]
         lower_bound = self._lower_bound(order.dishes)
         best = Schedule([])
-
-        def search(sequence: list[int]) -> bool:  # returns True once the lower bound is reached
-            nonlocal best
-            if len(sequence) == len(order.dishes):
+        sequence: list[int] = []  # recipe index of each dish placed so far
+        next_choice = [0]  # per depth: next recipe index to try (a stack, not recursion, so no depth limit)
+        while next_choice:
+            if len(sequence) == len(order.dishes):  # a full ordering: schedule it
                 taken = [0] * len(recipes)
                 dishes = []
                 for r in sequence:
@@ -46,25 +47,27 @@ class Kitchen:
                 candidate = self._simulate(dishes)
                 if not best.entries or candidate.makespan < best.makespan:
                     best = candidate
-                return best.makespan <= lower_bound  # provably optimal: stop everything
-            for r in range(len(recipes)):  # O(R) branches; identical dishes are never reordered
-                if remaining[r]:
-                    remaining[r] -= 1
-                    sequence.append(r)
-                    done = search(sequence)
-                    sequence.pop()
-                    remaining[r] += 1
-                    if done:
-                        return True
-            return False
-
-        search([])
+                if best.makespan <= lower_bound:  # provably optimal: stop everything
+                    break
+            r = next_choice[-1]
+            while r < len(recipes) and not remaining[r]:  # O(R) branches; identical dishes are never reordered
+                r += 1
+            if r == len(recipes):  # nothing left to try at this depth: undo the last choice and go back up
+                next_choice.pop()
+                if sequence:
+                    remaining[sequence.pop()] += 1
+            else:  # choose recipe r here, then fill the next position
+                next_choice[-1] = r + 1
+                remaining[r] -= 1
+                sequence.append(r)
+                next_choice.append(0)
         return best
 
     # NEW: brute force kept so tests can compare it with the optimized schedule.
-    # AI prompt: "Solve this by trying every order of the dishes and scheduling each one greedily: each step,
-    #   in recipe order, goes to the chef who would finish it first. Return the schedule that finishes
-    #   soonest, or an empty schedule if there are no dishes."
+    # AI prompt: "In kitchen.py, add `Kitchen.schedule_brute_force(self, order: Order) -> Schedule`. Try every
+    #   ordering of the dishes, and fill in each one with greedy list scheduling: each step, in recipe order,
+    #   goes to the chef who would finish it first once that chef and station are free. Return the schedule
+    #   with the smallest makespan, and an empty schedule for an order with no dishes."
     # Brute force: simulate every ordering of the dishes. Time O(n!·S·C), Space O(S)
     def schedule_brute_force(self, order: Order) -> Schedule:
         best = Schedule([])

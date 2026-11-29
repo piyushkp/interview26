@@ -20,9 +20,10 @@ No `????` tests in this problem.
 
 **AI prompt:**
 ```text
-Solve this by trying every order of the dishes and scheduling each one greedily: each step, in recipe
-order, goes to the chef who would finish it first. Return the schedule that finishes soonest, or an
-empty schedule if there are no dishes.
+In kitchen.py, add `Kitchen.schedule_brute_force(self, order: Order) -> Schedule`. Try every
+ordering of the dishes, and fill in each one with greedy list scheduling: each step, in recipe order,
+goes to the chef who would finish it first once that chef and station are free. Return the schedule
+with the smallest makespan, and an empty schedule for an order with no dishes.
 ```
 
 **Data structures:**
@@ -56,13 +57,15 @@ Time **O(n!·S·C)**, space **O(S)**.
 
 **AI prompt:**
 ```text
-Solve this with branch-and-bound backtracking: dishes of the same recipe are interchangeable, so only
-try distinct recipe sequences, schedule each greedily, and stop once one hits the lower bound. Match
-the brute force's makespan; an empty order gives an empty schedule.
+In kitchen.py, implement `Kitchen.schedule(self, order: Order) -> Schedule`; keep all public
+signatures. Cut the n! bottleneck to O(M·S·C) with branch-and-bound backtracking on an explicit stack
+over the M distinct recipe orders. Fill each with the same greedy list scheduling, undo each choice,
+and stop at the lower bound. Match the brute force's makespan exactly; no dishes gives an empty schedule.
 ```
 
 **Data structures:**
 - dictionary: recipe → its dishes, so same dishes count as one choice
+- list: a stack of the next recipe to try at each position, so big orders can't hit the recursion limit
 - the same two "free next" dictionaries in the simulator
 
 **Approach:** I will try far fewer orders. First, I treat dishes of the same recipe as one choice, since swapping two burgers changes nothing. That cuts 362,880 orders to 1,260. Second, I work out the fastest finish time possible and stop once I reach it. Third, each step goes to the chef who is fastest at that station. It gives the same answer as the brute force in 0.2–14 ms.
@@ -76,7 +79,7 @@ def schedule(order):
     search([])                       # distinct recipe sequences only
     return best
 
-def search(seq):
+def search(seq):                     # a loop with a stack in the code, not recursion
     if len(seq) == n:
         best = min(best, simulate(dishes in seq order))
         return best.makespan <= lb   # proven optimal: stop everything
@@ -107,6 +110,9 @@ Time **O(M·S·C)** worst case, usually far less because of the early stop; spac
 | deep_nine | 240 / 2.50 s | 240 | 240 in 1.5 ms | 240 in **12.54 s** ✗ |
 
 Worst case (bound not reachable, full search): 12 dishes 0.9 s, **16 dishes 60 s**; larger orders need a heuristic.
+The stack rewrite runs as fast as the old recursion (0.60 vs 0.61 s on the same 12-dish full search).
+One recipe is a single ordering: 100k dishes take 0.44 s. Big mixed orders depend on input order: 8 burgers +
+8 salads take 0 ms burgers-first but 0.28 s salads-first (both 375), because recipes are tried in first-seen order.
 
 ## 6. Tests added
 **One-line coverage AI prompt**
@@ -124,11 +130,11 @@ Expected answers (measured):
 
 No given tests were commented out and there were no `????` values. The original tests alone cover **22%** of the
 solution (they never call `schedule`); with the tests added, `./run.sh coverage` reports **100% line and branch
-coverage** of `order.py` and `kitchen.py` (17 tests).
+coverage** of `order.py` and `kitchen.py` (21 tests).
 
 **Gaps in the original tests, exposed by our implementation**
 - **No mixed DONE/PENDING order**, so Bug 1 passes every given test. Covered by O1.
-- **`schedule`, `schedule_brute_force`, `_simulate` and `_lower_bound` are never called** (`kitchen.py:27-120`):
+- **`schedule`, `schedule_brute_force`, `_simulate` and `_lower_bound` are never called** (`kitchen.py:28-123`):
   the only kitchen test checks the chef list. Covered by K1-K7, X1-X3.
 - **No validity check at all**: nothing verifies recipe order, chef-specific durations, or that no chef or station is
   double-booked. Covered by `assert_valid` on every schedule (K1-K7, X1).
@@ -136,6 +142,8 @@ coverage** of `order.py` and `kitchen.py` (17 tests).
 - **The lower bound and early stop are new**: a bound that's too high would stop the search with a worse schedule.
   Covered by X1 (bound ≤ brute-force makespan on 150 random orders) and X2.
 - **No scale or concurrency.** Covered by X4, X5.
+- **No adversarial inputs**: nothing checks that the order is left unchanged, that input order doesn't matter,
+  other kitchens, or 1,000+ dishes (the recursive search crashed there). Covered by X6-X9.
 
 **Edge-case scenarios**
 | ID | Area | Scenario | Example → expected | Test |
@@ -157,6 +165,10 @@ coverage** of `order.py` and `kitchen.py` (17 tests).
 | X3 | schedule_brute_force | Empty order | makespan 0 | `test_brute_force_empty_order` |
 | X4 | schedule | Scale: 12 dishes (4/4/4) | 375 (= bound) in < 5 s | `test_scale_twelve_dishes` |
 | X5 | schedule | 8 threads, same order | identical schedules | `test_concurrent_schedules_are_consistent` |
+| X6 | schedule, brute force | Input not mutated | same dish list, all PENDING, order PENDING | `test_schedule_leaves_order_unchanged` |
+| X7 | schedule | Benchmarks reversed and shuffled | same makespan as the given order | `test_shuffled_input_gives_same_makespan` |
+| X8 | schedule | Bob + Alice (no PREP specialist); chef list reversed | == brute force; bound ≤ makespan | `test_other_kitchens_match_brute_force` |
+| X9 | schedule | Scale: 100k burgers (one ordering) | 4,500,015 (= bound) in < 10 s, no RecursionError | `test_scale_100k_dishes_one_recipe` |
 
 Not tested (by design): orders of 16+ dishes whose bound isn't reachable (60 s; needs a heuristic), a kitchen with no
 chefs, and a chef missing a station multiplier (both raise errors).
@@ -183,4 +195,7 @@ Run coverage with --branch on order.py and kitchen.py. Add tests only; don't cha
 - A burger must go first: prepping a pasta first delays the grill to 45 s; the pasta-first orderings I tried give 270 on `deep_nine` instead of 240.
 - "Optimal" means the best ordering for this simulator, the same space the brute force searches; the lower bound proves
   it is truly optimal on 3 of 4 benchmarks (all except mixed_eight, where the bound 195 is not reachable).
-- Check by hand: the lower bound must never exceed a real schedule (X1), or the early stop returns a worse answer.
+- Check by hand: the lower bound must never exceed a real schedule (X1, X8), or the early stop returns a worse answer.
+- AI review: accept the greedy simulator and the same-recipe grouping. Change a recursive search to a loop with a
+  stack: recursion crashed at 1,000 dishes, even with one recipe (X9). Reject any change to the lower bound or
+  the strict `<` tie-break unless X1 and X8 still pass.

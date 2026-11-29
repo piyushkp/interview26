@@ -34,9 +34,10 @@ start at 3 while `b` is still running until 5. Use `max`.
 
 **AI prompt:**
 ```text
-Solve this with backtracking over every valid task order, adding a task only once all its dependencies are
-placed and undoing it after exploring. Schedule each order greedily on the workers and keep the shortest
-total time; with no tasks, return zero and an empty timeline.
+In optimizer.py, add `parallel_schedule_brute_force(self, num_workers: int) -> Tuple[int, Timeline]`.
+Use backtracking over every valid task order: place a task only after all its dependencies, and undo it
+after exploring. Schedule each order with greedy list scheduling and keep the shortest total time. Return
+zero and an empty timeline for no tasks, and raise a value error under one worker.
 ```
 
 **Data structures:**
@@ -71,15 +72,11 @@ Time **O(O·(V log V + E))**, space **O(V + E)**. Bottleneck: the number of vali
 
 **AI prompt:**
 ```text
-Step 1: get the execution order with Kahn's algorithm, then give each task a weight, its duration plus the
-largest weight among the tasks that depend on it. Build the dependents map from depends_on, then fill
-weights by walking that order backward, so no recursion is needed.
-
-Step 2: implement parallel_schedule with greedy list scheduling, tracking readiness like Kahn's algorithm
-(a task is ready when its unfinished-dependency count hits zero): a max-heap of ready tasks by weight, and
-a min-heap of running tasks by finish time. Start tasks at the current time, and free every task finishing
-at the same moment before refilling workers. Raise ValueError for fewer than one worker, and return 0 and
-an empty timeline when there are no tasks; expect 8, 26 and 26 on the given tests.
+In optimizer.py, implement `parallel_schedule(self, num_workers: int) -> Tuple[int, Timeline]` in
+O(V log V + E), not the brute force's factorial order search. Use Kahn's algorithm, then greedy list
+scheduling, longest remaining chain first. Keep every public signature. Return zero and an empty timeline
+for no tasks, raise a value error under one worker, and match the brute force's 8, 26 and 26 on the given
+builds.
 ```
 
 **Data structures:**
@@ -144,10 +141,14 @@ given builds **< 0.1 ms**, 3,000 tasks **7 ms**, 30,000 tasks **90 ms**. Brute f
 | X1 | vs brute force | 300 random builds, 0-minute tasks, 1–3 workers | brute ≤ greedy ≤ (2 − 1/W) × brute; both valid | `test_critical_path_vs_brute_force` |
 | X2 | brute force | Given builds, empty, zero workers | 26, 8, `(0, {})`, `ValueError` | `test_brute_force_edge_cases` |
 | X3 | scale | 3,000 tasks, 8 workers | valid in < 1 s (measured 7 ms) | `test_scale_3000_tasks` |
+| X4 | both | Duplicate dependency; zero-minute tasks | `b` needs `a` twice, plus a 0-minute chain → 9 on 1 or 2 workers; all-zero build → 0 | `test_duplicate_dependencies_and_zero_minute_tasks` |
+| X5 | `parallel_schedule` | More workers than tasks | each task starts when its last dependency ends; total = longest chain (8, 26, 26, random 60) | `test_more_workers_than_tasks_runs_the_longest_chain` |
+| X6 | both | Called twice; shuffled input; tasks not edited | same plan and order; 8, 26, 26 over 20 shuffles each; brute force total unchanged | `test_repeat_calls_input_order_and_no_mutation` |
+| X7 | scale | 100,000 random tasks, 8 workers; a 100,000-task chain | valid, never overbooked, ≥ longest chain and work / 8, < 5 s (measured 0.7 s); 100,000 | `test_scale_100k_tasks` |
 
 ## 8. Gotchas
-- **Start a task at the current time, not at `earliest_start`.** `earliest_start` only says when its dependencies allow it. My first version used it and double-booked a single worker (O4 and X1 caught it; the given tests didn't).
+- **Start a task at the current time, not at `earliest_start`.** `earliest_start` only says when its dependencies allow it. My first version used it and double-booked a single worker (O4 and X1 caught it; the given tests didn't). Also free every task that finishes at the same moment before filling workers again, or a zero-duration task can delay its dependents.
 - **Pick the ready task by longest chain, not input order.** The trap build finishes at 38 instead of 26 otherwise.
-- **Free every task that finishes at the same moment before filling workers again,** or a zero-duration task can delay its dependents.
 - **Cycle checks must cover long cycles and self-dependencies.** Kahn's leftover count does both in one pass.
 - **Don't call the greedy "optimal".** It's a heuristic; it's provably best only when the total equals the longest chain, as in all three given builds.
+- **Review the AI's code before pasting it.** Accept Kahn's counts and the two heaps. Change a recursive longest-chain helper to the backward pass over the order, since the 100,000-task chain breaks recursion (X7). Reject a changed signature, edited given tests, or a pick by input order (O3 and X6 catch it).

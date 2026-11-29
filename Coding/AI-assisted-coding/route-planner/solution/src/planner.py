@@ -29,10 +29,11 @@ class Planner:
     def __init__(self, network: Network):
         self.network = network
 
-    # AI prompt: "Solve this with Dijkstra's algorithm on (station, current line) states, since ride times
-    #   and the 5-minute penalty are never negative. Use a min-heap ordered by time, then transfers, skipping
-    #   stale entries. Return None for unknown or unreachable stations, zero minutes when start equals end,
-    #   and match the brute force."
+    # AI prompt: "In planner.py, implement `find_route(self, start: str, end: str) -> Optional[Route]` with
+    #   Dijkstra's on (station, line) states, as no ride time is negative. Go from exponential to
+    #   O(E·T log(E·T)), T = lines per station. Use a min-heap by (minutes, transfers), skip stale entries,
+    #   and return None for unknown or unreachable stations, [start] if start equals end. Keep public
+    #   signatures; match the brute force."
     # Optimized: Dijkstra's over (station, line) states. Time O(E·T log(E·T)), Space O(E·T)
     def find_route(self, start: str, end: str) -> Optional[Route]:
         # CHANGED (original planner.py lines 22-23): implemented. Old code:
@@ -40,9 +41,11 @@ class Planner:
         #     return None
         return self._dijkstra(start, end, None)
 
-    # AI prompt: "Extend that Dijkstra's search to (station, line, transfers used) states, so a slower arrival
-    #   with fewer transfers is never thrown away, and skip any move that goes over max_transfers. Return None
-    #   if max_transfers is negative or no route fits, and match the brute force's time and transfers."
+    # AI prompt: "In planner.py, implement `find_route_with_max_transfers(self, start: str, end: str,
+    #   max_transfers: int) -> Optional[Route]` with Dijkstra's on (station, line, transfers) states, from
+    #   exponential to O(E·T·K log(E·T·K)), K = limit + 1. Skip moves over the limit, and arrivals at a
+    #   station and line already settled with no more transfers. Return None for a negative limit or no
+    #   route. Keep public signatures; match the brute force."
     # Optimized: Dijkstra's over (station, line, transfers) states.
     # Time O(E·T·K log(E·T·K)), Space O(E·T·K)
     def find_route_with_max_transfers(
@@ -63,6 +66,7 @@ class Planner:
         first: State = (start, None, 0)
         best: Dict[State, Tuple[int, int]] = {first: (0, 0)}
         parent: Dict[State, Optional[State]] = {first: None}
+        fewest: Dict[Tuple[str, Optional[str]], int] = {}  # (station, line) -> fewest transfers settled there
         tie = count()
         heap = [(0, 0, next(tie), first)]  # min-heap of (minutes, transfers, tie, state)
         while heap:
@@ -70,6 +74,10 @@ class Planner:
             if best[state] < (minutes, transfers):  # stale entry: this state was already settled cheaper
                 continue
             station, line, _ = state
+            # Dominated: an earlier pop at this station and line was no slower and had no more transfers.
+            if fewest.get((station, line), transfers + 1) <= transfers:
+                continue
+            fewest[(station, line)] = transfers
             if station == end:  # the first time the end is popped, its cost is final
                 return Route(self._stations_on_path(parent, state), minutes, transfers)
             for conn in self.network.get_neighbors(station):  # each state scans its station's connections
@@ -95,9 +103,11 @@ class Planner:
         return stations
 
     # NEW: brute force kept so tests can compare it with both optimized searches.
-    # AI prompt: "Solve this with backtracking: walk every route that never revisits a station, trying every
-    #   connection out of each station, and undo each step after exploring it. Add ride times plus 5 minutes
-    #   per line change, keep the fastest route, fewer transfers on a tie, and return None if none fits."
+    # AI prompt: "In planner.py, implement `find_route_brute_force(self, start: str, end: str,
+    #   max_transfers: Optional[int] = None) -> Optional[Route]` with backtracking. Walk every route that
+    #   never revisits a station, undoing each step, and add 5 minutes per line change. Return the fastest
+    #   within max_transfers, fewer transfers on a tie, [start] if start equals end, and None for unknown
+    #   stations or no route."
     # Brute force: try every simple path, keep the cheapest. Time O(P·L), Space O(V) recursion depth
     def find_route_brute_force(
         self, start: str, end: str, max_transfers: Optional[int] = None

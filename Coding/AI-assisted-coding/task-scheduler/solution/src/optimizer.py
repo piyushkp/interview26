@@ -39,15 +39,11 @@ class Optimizer:
         self.execution_order = order
         return self.execution_order
 
-    # AI prompt: "Step 1: get the execution order with Kahn's algorithm, then give each task a weight, its
-    #   duration plus the largest weight among the tasks that depend on it. Build the dependents map from
-    #   depends_on, then fill weights by walking that order backward, so no recursion is needed.
-    #   Step 2: implement parallel_schedule with greedy list scheduling, tracking readiness like Kahn's
-    #   algorithm (a task is ready when its unfinished-dependency count hits zero): a max-heap of ready tasks
-    #   by weight, and a min-heap of running tasks by finish time. Start tasks at the current time, and free
-    #   every task finishing at the same moment before refilling workers. Raise ValueError for fewer than one
-    #   worker, and return 0 and an empty timeline when there are no tasks; expect 8, 26 and 26 on the given
-    #   tests."
+    # AI prompt: "In optimizer.py, implement `parallel_schedule(self, num_workers: int) -> Tuple[int, Timeline]`
+    #   in O(V log V + E), not the brute force's factorial order search. Use Kahn's algorithm, then greedy list
+    #   scheduling, longest remaining chain first. Keep every public signature. Return zero and an empty timeline
+    #   for no tasks, raise a value error under one worker, and match the brute force's 8, 26 and 26 on the given
+    #   builds."
     # Optimized: critical-path list scheduling. Time O(V log V + E), Space O(V + E)
     def parallel_schedule(self, num_workers: int) -> Tuple[int, Timeline]:
         # CHANGED (original optimizer.py lines 18-19): implemented. Old code:
@@ -61,9 +57,11 @@ class Optimizer:
         return self.execution_order
 
     # NEW: brute force kept so tests can compare it with the optimized parallel_schedule.
-    # AI prompt: "Solve this with backtracking over every valid task order, adding a task only once all its
-    #   dependencies are placed and undoing it after exploring. Schedule each order greedily on the workers
-    #   and keep the shortest total time; with no tasks, return zero and an empty timeline."
+    # AI prompt: "In optimizer.py, add
+    #   `parallel_schedule_brute_force(self, num_workers: int) -> Tuple[int, Timeline]`. Use backtracking
+    #   over every valid task order: place a task only after all its dependencies, and undo it after exploring.
+    #   Schedule each order with greedy list scheduling and keep the shortest total time. Return zero and an
+    #   empty timeline for no tasks, and raise a value error under one worker."
     # Brute force: best list schedule over every valid task order. Time O(O·(V log V + E)), Space O(V + E)
     def parallel_schedule_brute_force(self, num_workers: int) -> Tuple[int, Timeline]:
         tasks = self.scheduler.get_all_tasks()

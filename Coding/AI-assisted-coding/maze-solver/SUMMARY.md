@@ -36,9 +36,11 @@ A `>` cell may only be entered and left moving right, a `<` cell only moving lef
 
 **AI prompt:**
 ```text
-Solve this with backtracking: from the start, walk every simple path using get_neighbors, so one-way cells
-are respected, and undo each step after exploring it. Keep the shortest path that reaches the end, or
-return None if none does.
+In solver.py, add `solve_brute_force(self) -> Optional[List[Position]]` to Solver. Solve
+this with backtracking, treating each cell as a node linked to the cells get_neighbors
+returns, so one-way cells are respected. Walk every path from the start, skip cells
+already on the path, and undo each step after exploring it. Return the shortest path
+from start to end, or None if the end is unreachable.
 ```
 
 **Data structures:**
@@ -74,9 +76,11 @@ Time **O(P·L)**, space **O(V)** recursion depth. Bottleneck: the number of simp
 
 **AI prompt:**
 ```text
-Solve this with BFS, treating each open cell as a node linked to the cells get_neighbors returns, since
-every move costs one step. Use a queue and a parent map, marking cells when queued. Return the path from
-start to end, as short as the brute force's, or None if the end is unreachable.
+In solver.py, implement `solve(self) -> Optional[List[Position]]`. Every move costs one
+step, so replace the brute force's exponential walk over all paths with BFS in O(V + E),
+each cell a node linked to its get_neighbors. Use a queue and a parent map, marking
+cells when queued. Keep every public signature unchanged, match the brute force's path
+length, and return None if the end is unreachable.
 ```
 
 **Data structures:**
@@ -135,17 +139,18 @@ Expected answers (measured):
 
 Uncommented all 9 given solver tests (including 3 assert lines in `test_solve_simple_maze`) and both maze tests, and
 filled in the 5 `????` values. The original tests alone cover **82%** of the solution (maze.py 95%, solver.py 62%); with
-the tests added, `./run.sh coverage` reports **100% line and branch coverage** of `maze.py` and `solver.py` (31 tests).
+the tests added, `./run.sh coverage` reports **100% line and branch coverage** of `maze.py` and `solver.py` (35 tests).
 
 **Gaps in the original tests, exposed by our implementation**
 - **One-way cells are barely tested.** The right-only test passes even with Bug 2, because both routes are 9 cells. Only the blocked test catches it, and only for `<` entered moving right. Covered by M4, M5, X1.
 - **No test checks that a path is legal.** The given tests check only the two endpoints and two lengths, so a solver that walks through walls would pass every timing test. Covered by V8, V9, X1 (each step is one legal move, no cell repeats).
 - **No test checks the path is shortest on big mazes.** A DFS that returns any path passes all timing tests. Covered by V9 (length equals the Manhattan bound) and X1.
-- **`solve_brute_force` is never called** (`solver.py:55-74`), so nothing proves BFS finds the shortest path. Covered by X1, X2.
+- **`solve_brute_force` is never called** (`solver.py:59-78`), so nothing proves BFS finds the shortest path. Covered by X1, X2.
 - **Missing S or E, an empty grid, moves off the grid and walls in a rendered path are never exercised** (`maze.py:41`, `maze.py:71`, the wall branch of `render_with_path`). Covered by M3, M6, M8.
 - **No plain walled-in case:** the only unreachable test depends on a one-way cell. Covered by V7.
 
-Run against the original `maze.py`, the new tests catch both intern bugs (9 tests fail). They found no bug in the new solver.
+Run against the original `maze.py`, the new tests catch both intern bugs (9 tests fail). They found no bug in the new solver,
+and neither did the adversarial tests X5-X8.
 
 | ID | Area | Scenario | Example → expected | Covering test |
 |---|---|---|---|---|
@@ -171,6 +176,10 @@ Run against the original `maze.py`, the new tests catch both intern bugs (9 test
 | X2 | `solve_brute_force` | Blocked; directional; small; adjacent; wall between | `None`, 9, 9, 2 cells, `None` | `test_brute_force_edge_cases` |
 | X3 | `solve` | Scale: 300×300 | legal path in < 2 s (measured 0.43 s) | `test_scale_300x300` |
 | X4 | `solve` | 8 threads × 5 solves on one maze | identical paths; maze unchanged | `test_concurrent_solves_are_consistent` |
+| X5 | `solve`, brute | Duplicate S or E: the first in reading order counts | `E..S.E` → 4 cells to `(0, 0)`, not 3 to `(0, 5)`; `S.S.E` → 5 cells | `test_duplicate_start_or_end_uses_first_in_reading_order` |
+| X6 | `solve` | Border cells, no wall frame | `ES` → 2 cells moving left; `S#`/`#E` → `None` (no diagonal moves); `S.`/`#E` → 3 cells; `>` on the right edge → `None` | `test_border_cells_without_a_wall_frame` |
+| X7 | `solve`, brute | Repeated calls on one solver; the caller clears a returned path | equal, separate 9-cell paths; input grid and maze unchanged | `test_repeated_calls_give_equal_fresh_paths` |
+| X8 | `solve` | Scale: 100k+ cells, worst cases | 320×320 open room, E walled off → `None` in < 3 s (0.47 s); 319×320 winding maze → 51,359-cell path in < 3 s (0.19 s) | `test_scale_100k_cells_worst_cases` |
 
 Not tested: a `from_pos` that is off the grid (only `get_neighbors` calls `is_valid_move`, always from a real cell),
 and the brute force on mazes with paths longer than Python's recursion limit (it is a test-only reference).
@@ -204,8 +213,8 @@ solver.py. Line and branch coverage must be 100%. Add tests only; don't change t
 ```
 
 ## 8. Gotchas
-- **Check both cells of a move for one-way rules.** An AI fix often checks only the cell being entered; then stepping down out of a `>` slips through (M4).
-- **Mark cells when queued, not when popped.** Marking on pop queues the same cell many times (184,755 pushes instead of 100 on an open 10×10 grid). Check this line in the AI's BFS first.
+- **Check both cells of a move for one-way rules.** An AI fix often checks only the cell being entered. Reject it: stepping down out of a `>` then slips through (M4).
+- **Mark cells when queued, not when popped.** Marking on pop queues the same cell many times (184,755 pushes instead of 100 on an open 10×10 grid). Check this line in the AI's BFS first, and change it if it marks on pop.
 - **The render test's name says "preserves", but its single expected value forces `"*"`.** Don't "fix" `render_with_path` to keep S and E, or the given test fails; raise the mismatch with the interviewer.
-- **Return `None`, not `[]`, when E is unreachable,** and return the path from S to E, not reversed.
+- **Review the AI's BFS before accepting it.** Accept its queue and parent map. Change `[]` to `None` for an unreachable E, and a reversed path to S → E. Reject its own direction loop: it skips the one-way rules, and an 8-way loop moves diagonally (X6). Reject recursion: X8's 51,359-cell path is far past Python's recursion limit. Reject a changed `solve(self)` signature or edited tests.
 - **The brute force is only a test reference.** It explodes past a 5×5 open room and hits Python's recursion limit on paths over about 1,000 cells.

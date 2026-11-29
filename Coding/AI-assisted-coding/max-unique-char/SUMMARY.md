@@ -32,9 +32,10 @@ shared character ("abc" and "cde" share "c"). Use `== 0`.
 
 **AI prompt:**
 ```text
-Solve this with backtracking: for each word, try both skipping and taking it, but take it only if it
-shares no character with the words picked so far. Return the group with the most unique characters, or
-an empty list if there are no valid words; any best group is fine on a tie.
+In solver.py, add `solve_brute_force(self) -> List[str]` to MaxUniqueSolver. Solve this
+with backtracking: for each valid word, try skipping it, then taking it only if it
+shares no character with the words picked so far. Return the group with the most unique
+characters, an empty list if no valid word has a character, and any best group on a tie.
 ```
 
 **Data structures:**
@@ -67,9 +68,11 @@ including ones that can't beat the best found.
 
 **AI prompt:**
 ```text
-Solve this with branch-and-bound backtracking over bitmasks: use one word per bitmask so anagrams count
-once, drop overlapping words after each pick, and cut a branch when the rest can't beat the best. Match
-the brute force's total; greedy longest-first misses it.
+In solver.py, implement `solve(self) -> List[str]` and keep every public signature
+unchanged. The bottleneck is trying all 2^n subsets; cut it to O(2^u) by
+branch-and-bound backtracking over u distinct letter bitmasks. After each pick, drop
+words sharing its letters, and prune when the letters left can't beat the best. Return
+an empty list if no valid word has a letter, and match the brute force's total.
 ```
 
 **Data structures:**
@@ -77,21 +80,21 @@ the brute force's total; greedy longest-first misses it.
 - dictionary: bitmask → word, to drop duplicates and anagrams
 - list: the words still allowed at each step
 
-**Approach:** I will turn each word into a bitmask. First, I keep one word per set of letters, since anagrams give the same result. Second, after each pick, I only keep words that don't clash with it. Third, I give up on a path if it can't beat my best. It gives the same answer as the brute force in 0.1 s instead of 48 s.
+**Approach:** I will turn each word into a bitmask. First, I keep one word per set of letters, since anagrams give the same result. Second, after each pick, I only keep words that don't clash with it. Third, before each pick, I give up if the words left can't beat my best. It gives the same answer as the brute force in 0.05 s instead of 48 s.
 
 **Key insight:** if a path can't beat my best even using every letter left, I can stop it.
 
 ```text
 def solve(words):
-    masks = one bitmask per distinct word, longest first    # bit i = letter i
+    masks = one bitmask per distinct word, longest first           # bit i = letter i
     dfs(masks, 0, [])
     return words for best
 
 def dfs(choices, used, picked):
-    if bits(used) > bits(best): best = picked               # bits = letters used
-    if bits(used | all choices) <= bits(best): return       # prune: can't beat best
+    if bits(used) > bits(best): best = picked                      # bits = letters used
     for m in choices:
-        rest = [c for c in choices after m if c & m == 0]   # no shared letters
+        if bits(used | m | choices after m) <= bits(best): return  # prune before the filter
+        rest = [c for c in choices after m if c & m == 0]          # no shared letters
         dfs(rest, used | m, picked + [m])
 ```
 Time **O(2^u)** worst case, far less in practice (each pick removes every overlapping word, depth ≤ A);
@@ -107,8 +110,9 @@ space **O(u·A)** for the candidate lists on the stack.
 
 *Where:* n = valid words, L = word length, u = distinct letter sets (u ≤ n), A = alphabet size.
 
-Measured: Wordle (250 words) **0.30 s → 5 ms**; large list (300 words) **47.6 s → 105 ms** (the test limit is 3 s);
-10,000 random words **38 ms**. Both always return the same total.
+Measured: Wordle (250 words) **0.30 s → 4 ms**; large list (300 words) **47.6 s → 45 ms** (the test limit is 3 s);
+10,000 random words **5 ms**; 100,000 words that never use "z" **46 ms** (31 s before the bound moved ahead of
+the filter). Both always return the same total.
 
 ## 6. Tests added
 **One-line coverage AI prompt**
@@ -117,14 +121,14 @@ Review word_list.py and solver.py against all test files and add any missing tes
 ```
 Expected answers (measured):
 - **Thread-safe:** `solve` keeps all state (bitmasks, best, candidate lists) in locals and only reads `WordList`, which has no public way to change after construction; 8 threads solving the 300-word list got identical results (`test_concurrent_solve_is_consistent`). The GIL means threads don't speed up this CPU-bound search, so scale with processes.
-- **Sizing:** `WordList` for 300 words ≈ 143 KB; `solve` peaks at 0.8 MB for 10,000 words. One solve takes 5–105 ms on these lists (~10–200 solves/s per core). A **1–2 vCPU / 1 GB** VM is plenty; the risk is CPU, not memory, because the worst case is exponential when no combination reaches all A characters. Cache results per word list, and set a time limit if inputs are untrusted.
+- **Sizing:** `WordList` for 300 words ≈ 143 KB; `solve` peaks at 1.0 MB for 10,000 words. One solve takes 4–45 ms on these lists (~20–250 solves/s per core). A **1–2 vCPU / 1 GB** VM is plenty; the risk is CPU, not memory, because the worst case is exponential when no combination reaches all A characters. Cache results per word list, and set a time limit if inputs are untrusted.
 
 Uncommented all 9 given tests and filled in the two `????` values. The original tests alone cover **84%** of the
 solution; with the tests added, `./run.sh coverage` reports **100% line and branch coverage** of
-`word_list.py` and `solver.py` (27 tests).
+`word_list.py` and `solver.py` (31 tests).
 
 **Gaps in the original tests, exposed by our implementation**
-- **`solve_brute_force` is never called** (`solver.py:68-84`), so nothing proves the optimized search finds the
+- **`solve_brute_force` is never called** (`solver.py:72-88`), so nothing proves the optimized search finds the
   true maximum. Covered by S9 (optimized == brute force on 300 random lists).
 - **Large lists only assert `>= 20`**, but the true maximum for the 300-word list is 22, so a search that stops at
   20 or 21 (e.g. an over-aggressive prune) would still pass. Covered by S9 (exact match with the brute force). Plain
@@ -133,6 +137,8 @@ solution; with the tests added, `./run.sh coverage` reports **100% line and bran
 - **Duplicates and anagrams are never asserted**: the dedupe-by-bitmask path runs on the data files but no test checks
   only one is picked. Covered by S4.
 - **No scale beyond 300 words and no concurrency.** Covered by S10, S11.
+- **Every list can reach all A characters**, so the full-alphabet early stop hid a slow loop: with one letter never
+  used, 100,000 words took 31 s. Covered by S16 (fixed, now 46 ms).
 
 **Edge-case scenarios**
 | ID | Area | Scenario | Example → expected | Test |
@@ -158,16 +164,20 @@ solution; with the tests added, `./run.sh coverage` reports **100% line and bran
 | S10 | solve | Scale: 10,000 random words | 26 in < 1 s | `test_scale_10000_words` |
 | S11 | solve | 8 threads on one `WordList` | identical results | `test_concurrent_solve_is_consistent` |
 | S12 | solve_brute_force | Empty list; greedy trap | `[]`; 8 | `test_brute_force_edge_cases` |
+| S13 | both solvers | Alphabet of size 0 or 1 (early stop at 0 and 1) | `["", "a"]`, `""` → `[]`; `["a", "a", "aa", ""]`, `"a"` → `["a"]` | `test_alphabet_size_zero_and_one` |
+| S14 | both solvers | Called twice; returned list mutated | same answer; words and `valid_words()` unchanged | `test_repeated_calls_leave_inputs_unchanged` |
+| S15 | solve | Shuffled input, exact optimum | Wordle = brute force (20), large = 22, 3 shuffles each | `test_shuffled_input_gives_same_total` |
+| S16 | solve | Scale: 100,000 words that never use "z" (no early stop) | 25 in < 3 s (31 s before the fix) | `test_scale_100k_words_with_unused_letter` |
 
-Not tested (by design): a list where no combination reaches A and n is in the thousands; that's the exponential
-worst case, handled operationally with caching or a time limit.
+Not tested (by design): thousands of words whose letters together cover more than any disjoint group can reach; the
+bound can't cut early, so that's the exponential worst case, handled operationally with caching or a time limit.
 
 **Coverage AI prompt** (only what the original tests miss)
 ```text
 The original tests, uncommented and with the ???? values filled in, cover 84% of the solution
 (word_list.py 100%, solver.py 74%). Please add tests only for what they miss, then confirm 100%.
 Lines the original tests never reach:
-1. solver.py solve_brute_force (lines 62-78, never called): [] for an empty list, 8 for
+1. solver.py solve_brute_force (lines 72-88, never called): [] for an empty list, 8 for
    ["abcd", "aef", "bgh", "cd"] with alphabet "abcdefgh", and the same total as solve() on many random lists.
 Behavior the original tests don't check, even where lines are covered:
 2. solve returns the true maximum, not just ">= 20": ["abcd", "aef", "bgh", "cd"] -> aef, bgh, cd (8).
@@ -183,8 +193,9 @@ solver.py. Line and branch coverage must be 100%. Add tests only; don't change t
 ## 7. Gotchas
 - Use `== 0` shared characters, not `<= 1`; and start the uniqueness loop at index 0.
 - The original large-list test only checks `>= 20` while the optimum is 22; verify against the brute force, not just the threshold.
-- Greedy "longest word first" is wrong (S3); the search must backtrack.
 - Deduplicate by character set (anagrams) or the search repeats identical branches.
-- Check by hand: the prune uses `<=` (can't *beat* best), and `rest` filters only `candidates[i+1:]` so each
-  combination is tried once.
+- Check by hand: the prune uses `<=` (can't *beat* best), runs before each pick's O(u) filter, and `rest` filters only
+  `candidates[i+1:]` so each combination is tried once. A prune only at the top of the child took 31 s on S16, not 46 ms.
+- AI review: accept the bitmask dedupe and the longest-first sort. Change a prune that runs only after the filter.
+  Reject greedy longest-first (S3), a changed `solve` signature, edited given tests, or any total that differs from the brute force.
 - The data file name mismatch (`words_month.txt` vs `words_months.txt`) crashes `main.py` before any solver code runs.
