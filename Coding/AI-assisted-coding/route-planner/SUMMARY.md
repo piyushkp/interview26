@@ -64,6 +64,7 @@ def explore(station, line, minutes, transfers):
     for each connection out of station to a station not on the route:
         explore(next, its line, minutes + ride cost, transfers + 1 if the line changed)   # undo after
 ```
+
 Time **O(P·L)**, space **O(V)** recursion depth. Bottleneck: the number of simple routes grows exponentially.
 
 *Where:* P = simple routes from the start, L = stations on a route, V = stations.
@@ -145,6 +146,15 @@ before the fix).
 - **What does the data tell me?** Each row and column of the large maps is one line, so a station has at most 2 lines, and the state count stays about 2 per station. Capping the 150×150 trip at 3 transfers costs only 4 more minutes (1,185 vs 1,181).
 
 ## 7. Tests added
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for
+`find_route_with_max_transfers(self, start: str, end: str, max_transfers: int) -> Optional[Route]`:
+start equals end, an unknown station, a limit of 0, a negative limit, and a faster route
+that needs one transfer too many. Give the expected route or None for each.
+```
+
 **One-line coverage AI prompt**
 ```text
 Review network.py and planner.py against all test files and add any missing tests so that every line, branch and edge case (one-way connections, same-line and first-ride costs, unknown or unreachable stations, start equals end, negative or zero transfer limits, parallel lines, time ties, the line-coupling and transfer-trap maps) is covered at 100% line and branch coverage, add non-functional tests for large input (a 300×300 map under 3 s, Dijkstra's matching the brute force on random small networks) and for concurrent calls from multiple threads, then tell me whether the planner is thread-safe (and what would break it) and what CPU and memory VM I need to run it in production, using measured memory per station and latency per route, all without changing the solution code.

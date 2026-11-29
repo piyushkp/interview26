@@ -50,6 +50,7 @@ def suggest(word, max_d, k):
     sort results by (d asc, freq desc, word a-z)
     return first k words
 ```
+
 Time **O(N·L² + C log C)**, space **O(L² + C)**. Bottleneck: the full DP for all N words.
 
 *Where:* N = dictionary size, L = word length, C = matches within `max_distance`.
@@ -87,6 +88,7 @@ def suggest(word, max_d, k):
             if d <= max_d: matches.append((d, -freq, candidate))
     return k smallest matches                                   # min-heap
 ```
+
 Time **O(N_d·L·d)** typical, O(N_d·L²) worst; space **O(N)** index + **O(C + L)** per query.
 
 *Where:* N = dictionary size, N_d = words whose length is within d of the query, d = `max_distance`, L = word length, C = matches, k = `max_suggestions`.
@@ -103,6 +105,15 @@ Measured on 10 misspellings: large dictionary (50,084 words) **2.10 s → < 0.01
 words all of length 5 (length filter can't help) **1.34 s → 0.80 s**. Next step: trie + DP rows.
 
 ## 6. Tests added
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for
+`suggest(self, word: str, max_distance: int = 2, max_suggestions: int = 5) -> List[str]`:
+an empty word, max_suggestions of 0, a word exactly max_distance away, a tie on distance
+and frequency, and uppercase input. Give the expected list for each as a unittest method.
+```
+
 **One-line coverage AI prompt**
 ```text
 Review distance.py and checker.py against all test files and add any missing tests so that every line, branch and edge case (empty input, ties, limits, boundaries) is covered at 100% line and branch coverage, add non-functional tests for large input (50,000+ words under 2 s, optimized suggest matching the brute force at scale) and for concurrent calls from multiple threads, then tell me whether the solution is thread-safe (and what would break it) and what CPU and memory VM I need to run it in production, using measured memory per word and latency per query, all without changing the solution code.

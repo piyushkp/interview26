@@ -60,6 +60,7 @@ def play_game():
         turns += 1
     return turns
 ```
+
 `find_triple`: Time O(n³), Space O(n). `play_game`: Time O(t·n³), Space O(n).
 *Where:* n = cards on the grid, t = turns played.
 
@@ -103,6 +104,7 @@ def play_game_optimized():
         play the best-scoring move at distinct positions
         turns += 1
 ```
+
 Time O(t·(n + T·V²)), Space O(n + V).
 *Where:* t = turns played, n = cards on the grid, V = largest card value, T = value triples that sum to the target (T ≤ V²).
 
@@ -130,6 +132,14 @@ best, 181 with lookahead and 162 with first-found play. Values 1-6 with target 1
   and why counting by value works.
 
 ## 7. Edge cases
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for `play_game_optimized(self) -> int`:
+an empty deck, a two-card grid, card values above 25, a grid with no triple, and a second
+call after the game ends. Give the expected turn count for each as a unittest method.
+```
+
 | ID | Area / method | Scenario | Example → expected | Test |
 |---|---|---|---|---|
 | E1 | `validate_move` | distinct values | `[9, 5, 1]` → legal move | `test_valid_move_distinct_values` |

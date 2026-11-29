@@ -48,6 +48,7 @@ def simulate(dishes):
             add entry(dish, step, station, chef, start, end)
             chef_free[chef] = station_free[station] = ready = end   # never double-books
 ```
+
 Time **O(n!·S·C)**, space **O(S)**.
 
 *Where:* n = dishes in the order, S = total recipe steps, C = chefs.
@@ -90,6 +91,7 @@ def lower_bound(dishes):             # each step at its fastest chef
     per station: min wait before + all work on it + min work after
     return max(station bounds, longest single dish)
 ```
+
 Time **O(M·S·C)** worst case, usually far less because of the early stop; space **O(S + n)**.
 
 *Where:* M = distinct recipe orderings = n! / (count₁! · … · count_R!), R = distinct recipes, n = dishes, S = total steps, C = chefs.
@@ -115,6 +117,15 @@ One recipe is a single ordering: 100k dishes take 0.44 s. Big mixed orders depen
 8 salads take 0 ms burgers-first but 0.28 s salads-first (both 375), because recipes are tried in first-seen order.
 
 ## 6. Tests added
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for
+`Kitchen.schedule(self, order: Order) -> Schedule`: an order with no dishes, one dish,
+many copies of one recipe, no specialist for a station, and the dishes in reverse order.
+Give the expected makespan for each, checked against schedule_brute_force.
+```
+
 **One-line coverage AI prompt**
 ```text
 Without changing the solution code, add tests until line and branch coverage is 100% (edge cases: empty, ties, limits, boundaries, invalid input), plus a large-input test with a time limit and a multi-threaded test that must match single-threaded results. Measure memory (total and per item), latency per query (average and worst case), and requests per second per CPU core. Then tell me whether it's thread-safe (and if not, what breaks it and the fix) and what production VM (CPU and memory) it needs and how that scales. Write all of this to SUMMARY.md: coverage before and after, a table of the added tests, and the measurements.

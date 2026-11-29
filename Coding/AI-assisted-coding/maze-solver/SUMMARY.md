@@ -67,6 +67,7 @@ def explore(pos):
             explore(neighbor)
     remove pos from path and on_path            # undo, so other paths can use it
 ```
+
 Time **O(P·L)**, space **O(V)** recursion depth. Bottleneck: the number of simple paths grows exponentially.
 
 *Where:* P = simple paths from S, L = cells on a path, V = walkable cells.
@@ -106,6 +107,7 @@ def solve():
             add neighbor to the back of queue
     return none                                  # end can't be reached
 ```
+
 Time **O(V + E)**, space **O(V)**.
 
 *Where:* V = walkable cells reachable from S (at most rows × columns), E = legal moves (at most 4V).
@@ -129,6 +131,15 @@ Measured (best of 5): open room 4×4 / 5×5 / 6×6: brute force **0.006 s / 0.47
 - **What does the data tell me?** The huge mazes' best paths are as short as possible, so A*, which aims straight at E using the Manhattan distance, would explore far fewer cells.
 
 ## 7. Tests added
+
+**AI prompt:**
+```text
+In test_solver.py, give me five edge-case grids for
+`solve(self) -> Optional[List[Position]]`: no path, start equals end, a single row, two
+equally short paths, and a one-way cell blocking the only route. Give the expected
+result for each as a unittest method.
+```
+
 **One-line coverage AI prompt**
 ```text
 Review maze.py and solver.py against all test files and add any missing tests so that every line, branch and edge case (missing S or E, empty grid, moves off the grid, one-way cells entered or left the wrong way, walls in a rendered path, unreachable end, start next to end) is covered at 100% line and branch coverage, add non-functional tests for large input (a 300×300 maze under 2 s, BFS matching the brute force's path length on random small mazes) and for concurrent calls from multiple threads, then tell me whether the solver is thread-safe (and what would break it) and what CPU and memory VM I need to run it in production, using measured memory per cell and latency per solve, all without changing the solution code.

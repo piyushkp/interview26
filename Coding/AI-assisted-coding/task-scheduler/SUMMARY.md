@@ -63,6 +63,7 @@ def explore(order):
     for each task whose dependencies are all in order and isn't placed yet:
         explore(order + [task])                         # undo after
 ```
+
 Time **O(O·(V log V + E))**, space **O(V + E)**. Bottleneck: the number of valid orders grows like V!.
 
 *Where:* O = valid task orders, V = tasks, E = dependency links.
@@ -103,6 +104,7 @@ def parallel_schedule(workers):
         free every task finishing now; add newly ready dependents
     return the last finish time, timeline
 ```
+
 Time **O(V log V + E)**, space **O(V + E)**. Kahn's execution order alone is O(V + E).
 
 *Where:* V = tasks, E = dependency links.
@@ -125,6 +127,15 @@ given builds **< 0.1 ms**, 3,000 tasks **7 ms**, 30,000 tasks **90 ms**. Brute f
 - **What does the data tell me?** In all three given builds, the longest chain equals the total time, so critical path reaches the best possible answer. The trap build hides a long chain behind a 1-minute setup task.
 
 ## 7. Edge cases
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for
+`parallel_schedule(self, num_workers: int) -> Tuple[int, Timeline]`: no tasks, one worker,
+more workers than tasks, zero-minute tasks, and a dependency listed twice. Give the
+expected total time for each as a unittest method.
+```
+
 | ID | Area | Scenario | Example → expected | Covering test |
 |---|---|---|---|---|
 | S1 | `_check_cycles` | Three-task cycle (**Bug 1**) | `a → c → b → a` → `CycleError` | `test_transitive_cycle` |

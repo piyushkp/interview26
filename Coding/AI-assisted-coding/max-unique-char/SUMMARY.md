@@ -58,6 +58,7 @@ def backtrack(i, picked):
     if words[i] shares no letter with picked:   # are_compatible, O(n)
         backtrack(i + 1, picked + [words[i]])   # take words[i]
 ```
+
 Time **O(2^n · n·L)** worst case, space **O(n)** recursion. Bottleneck: it re-explores every combination,
 including ones that can't beat the best found.
 
@@ -97,6 +98,7 @@ def dfs(choices, used, picked):
         rest = [c for c in choices after m if c & m == 0]          # no shared letters
         dfs(rest, used | m, picked + [m])
 ```
+
 Time **O(2^u)** worst case, far less in practice (each pick removes every overlapping word, depth ≤ A);
 space **O(u·A)** for the candidate lists on the stack.
 
@@ -115,6 +117,15 @@ Measured: Wordle (250 words) **0.30 s → 4 ms**; large list (300 words) **47.6 
 the filter). Both always return the same total.
 
 ## 6. Tests added
+
+**AI prompt:**
+```text
+In test_solution_only.py, give me five edge-case tests for `solve(self) -> List[str]`:
+no words, every word repeating a letter, one word using every letter, two groups tied on
+unique letters, and shuffled input. Give the expected unique-letter total for each as a
+unittest method.
+```
+
 **One-line coverage AI prompt**
 ```text
 Review word_list.py and solver.py against all test files and add any missing tests so that every line, branch and edge case (empty input, invalid words, duplicates, ties, boundaries) is covered at 100% line and branch coverage, add non-functional tests for large input (10,000+ words under 1 s, optimized solve matching the brute force) and for concurrent calls from multiple threads, then tell me whether the solution is thread-safe (and what would break it) and what CPU and memory VM I need to run it in production, using measured memory and latency per solve, all without changing the solution code.
