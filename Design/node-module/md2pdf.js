@@ -55,6 +55,7 @@ const PAGE_CSS = `
   pre.mermaid, table { break-inside: avoid; page-break-inside: avoid; }
   /* Keep headings and lead-in lines on the same page as the content they introduce. */
   h1, h2, h3, h4, p:has(+ table), p:has(+ pre), p:has(+ ul), p:has(+ ol), ul:has(+ table), ol:has(+ table) { break-after: avoid; page-break-after: avoid; }
+  li > ul, li > ol { break-before: avoid; page-break-before: avoid; }
 `;
 
 const PDF_OPTIONS = {
