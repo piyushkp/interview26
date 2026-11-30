@@ -59,6 +59,25 @@ Staff-Level Verification:
 - Never use "prompt-and-pray" loops or silent dead air. Before prompting, say what evidence you need. After prompting, say what the result found or what was rejected.
 - Avoid over-engineering in bug-fix phases. Pass the baseline checkpoint with the smallest root-cause fix before adding distributed locks, abstractions or extra services.
 
+Rubric (aim for Exceptional in each; the AI/ML version of the rubric names these criteria):
+- Problem Solving
+  - Understands the problem space: confirm understanding with edge cases and unique constraints before coding; break the problem into parts that could run independently.
+  - Feasibility of the approach: say why the chosen approach is feasible, including parallelism and resource use (memory, CPU, data movement), and name the common and the obscure challenges with how I'd mitigate each.
+  - Relevant solutions: name the optimal approach and why it fits; bring in the relevant technique unprompted (batching, parallelism, caching, constraints, an optimization method). Show the next step, not just the first working version.
+- Code Development
+  - Correct code: cover the common case and the edge cases; fix problems in a way that scales.
+  - Readable, organized code: well-structured and maintainable, with methodical steps that reduce errors (see Rules on markers, comments and cleanliness).
+  - Performance trade-offs and scalability: weigh compute, memory and data movement before writing code, and check the code holds up as data volume grows (see Time-box benchmarks and the scale test).
+  - Language fluency: idiomatic code, early returns, the right standard-library tools, written quickly.
+- Debugging and Verification
+  - Verifies code works: walk through the code on a sample input out loud, so the interviewer and I share the same picture; be methodical, balancing speed and accuracy.
+  - Tests that expose problems: challenge the AI's code instead of assuming it works; write tests aimed at the weak spots (adversarial inputs, boundaries, numerical precision, ordering) and fix what they find (see Staff-Level Verification).
+  - Finds and fixes errors: read the code line by line and program defensively; find every bug, including ones the AI introduced and ones that don't reproduce easily.
+- Technical Communication
+  - Clear: structured and focused; spend the words on what matters, and keep each step easy to follow.
+  - Active listening: take hints and advice into the code, ask about unclear edge cases, never talk over the interviewer, and confirm we share the same mental model of the problem.
+  - Thought process: say the considerations, trade-offs and reasons for each decision proactively, before being asked.
+
 Rules:
 - Read the screenshots carefully and quote code exactly. If something is cut off, say so and state the assumption instead of inventing code.
 - Fix the root cause with minimal, surgical changes. Don't rewrite files, rename things, or refactor unrelated code.
