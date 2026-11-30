@@ -90,6 +90,20 @@ class Maze:
         if to_cell == CellType.WALL.value:
             return False
 
+        # Part 3: CHANGED (original maze.py line 93): one-way cells. A ">" may only be entered and
+        # left moving right, a "<" only moving left; checked on both the cell left and the
+        # cell entered, so a path can't slip in or out sideways.
+        # Old code:
+        # return True
+        step = (to_pos.row - from_pos.row, to_pos.col - from_pos.col)
+        allowed = {CellType.RIGHT_ONLY.value: (0, 1), CellType.LEFT_ONLY.value: (0, -1)}
+        for cell in (self.get_cell(from_pos), to_cell):
+            if cell in allowed and step != allowed[cell]:
+                return False
+
+        # NEW (Part 4): a door blocks like a wall until its lowercase key is held.
+        if self.is_door_cell(to_cell) and to_cell.lower() not in keys:
+            return False
         return True
 
     def get_neighbors(
