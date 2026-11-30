@@ -4,7 +4,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from maze_keys_teleporters import shortest_path  # noqa: E402
+from maze_keys_teleporters import shortest_path, shortest_route  # noqa: E402
 
 
 def g(*rows):
@@ -16,6 +16,13 @@ class ShortestPathTest(unittest.TestCase):
         self.assertEqual(shortest_path(g("S..#.", ".#a#.", ".#A..", "...#E")), 7)
         self.assertEqual(shortest_path(g("S.1#1.E", ".#.#.#.", "...#...")), 4)
         self.assertEqual(shortest_path(g("S1E", "###", "1..")), 4)
+
+    def test_route_matches_moves(self):
+        moves, route = shortest_route(g("S1E", "###", "1.."))
+        self.assertEqual(moves, len(route))
+        self.assertEqual(route, [((0, 1), (2, 0)), ((2, 1), (2, 1)),
+                                 ((2, 0), (0, 1)), ((0, 2), (0, 2))])
+        self.assertEqual(shortest_route(g("S#E")), (-1, []))
 
     def test_adjacent_and_unreachable(self):
         self.assertEqual(shortest_path(g("SE")), 1)
