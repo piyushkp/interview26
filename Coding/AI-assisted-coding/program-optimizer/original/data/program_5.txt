@@ -1,0 +1,5 @@
+res1 = var5 * 30
+res1 = var4 - 100 * res1 / 10 + var3
+res2 = var1 * 16
+res2 = 72 * var2 - res1 + 54
+result = res2

@@ -1,0 +1,5 @@
+res1 = var2 * var4
+res2 = var2 - var3
+res3 = res1 / var5
+res4 = res2 + res3
+result = res1 * 4
