@@ -5,8 +5,7 @@ import time
 import unittest
 from fractions import Fraction
 
-from compiler import (evaluate_operations_cost, optimize_instructions, optimize_instructions_naive,
-                      parse_program)
+from compiler import evaluate_operations_cost, optimize_instructions, parse_program
 
 _OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b,
         ast.Mult: lambda a, b: a * b, ast.Div: lambda a, b: a / b}
@@ -87,20 +86,19 @@ class TestOptimizer(unittest.TestCase):
         program = parse_program("data/program_5.txt")
         snapshot = list(program)
         optimize_instructions(program)
-        optimize_instructions_naive(program)
         self.assertEqual(program, snapshot)
 
     def test_data_programs_keep_their_value(self):
         rng = random.Random(7)
         for i in range(1, 8):
             program = parse_program(f"data/program_{i}.txt")
-            optimized, naive = optimize_instructions(program), optimize_instructions_naive(program)
-            self.assertLessEqual(evaluate_operations_cost(optimized)[0], evaluate_operations_cost(naive)[0])
+            optimized = optimize_instructions(program)
+            self.assertLessEqual(evaluate_operations_cost(optimized)[0], evaluate_operations_cost(program)[0])
             for _ in range(20):
                 inputs = random_inputs(rng)
                 self.assertEqual(run_program(optimized, inputs), run_program(program, inputs), f"program_{i}")
 
-    def test_random_programs_match_original_and_naive(self):
+    def test_random_programs_match_original(self):
         rng = random.Random(42)
         checked = 0
         for _ in range(400):
@@ -114,7 +112,7 @@ class TestOptimizer(unittest.TestCase):
                     expr += f" {rng.choice('+-*/')} {term}"
                 program.append(f"{target} = {rng.choice([expr, f'({expr}) * 2', f'3 - ({expr})'])}")
             program.append(f"result = {rng.choice(['result', 'res1', 'res2'])} + var1")
-            optimized, naive = optimize_instructions(program), optimize_instructions_naive(program)
+            optimized = optimize_instructions(program)
             self.assertEqual(evaluate_operations_cost(optimized)[1], 0)
             inputs = {"var1": Fraction(3), "var2": Fraction(7, 2), "var3": Fraction(-5),
                       "res1": Fraction(11), "res2": Fraction(13), "result": Fraction(17)}
@@ -124,13 +122,24 @@ class TestOptimizer(unittest.TestCase):
                 continue  # original fails; x * 0 may legally fold the failure away
             checked += 1
             self.assertEqual(run_program(optimized, inputs), expected, program)
-            self.assertEqual(run_program(naive, inputs), expected, program)
         self.assertGreater(checked, 300)
 
     def test_reused_temporary_does_not_blow_up(self):
-        # Each line doubles the value; naive inlining would print 2**60 copies of var1.
+        # Each line doubles the value; pasting the temp's text at every use would print 2**60 copies of var1.
         program = ["res0 = var1"] + [f"res{i} = res{i - 1} + res{i - 1}" for i in range(1, 61)] + ["result = res60"]
         self.assertEqual(optimize_instructions(program), [f"result = var1 * {2 ** 60}"])
+
+    def test_reused_expensive_temp_trades_operations_for_memory(self):
+        # Inlining always wins on memory, even when re-computing a costly reused temp adds operations.
+        program = ["res1 = var1 * var2 / var3", "result = res1 * var4 + res1 * var5"]
+        self.assertEqual(evaluate_operations_cost(program), (21, 1))
+        self.assertEqual(evaluate_operations_cost(optimize_instructions(program)), (30, 0))
+
+    def test_reused_cheap_temp_has_no_trade_off(self):
+        # A cheap reused temp inlines and merges, so memory drops with no extra operations.
+        program = ["res1 = var1 + var2", "result = res1 + res1"]
+        self.assertEqual(evaluate_operations_cost(program), (4, 1))
+        self.assertEqual(evaluate_operations_cost(optimize_instructions(program)), (4, 0))
 
     def test_scale_100k_lines(self):
         program = [f"t{i % 50} = t{(i - 1) % 50} + var{i % 20 + 1} * {i % 7 + 1}" for i in range(100_000)]

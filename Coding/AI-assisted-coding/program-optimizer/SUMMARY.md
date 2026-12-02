@@ -8,7 +8,7 @@ and memory (temporary variables). Part 2 rewrites it into an equivalent program 
 2. Part 2: implement `optimize_instructions` (`test_2_opt` … `test_7_opt` pass).
 
 Run: `./run.sh` (runs from `solution/` so `data/program_N.txt` resolves). Baseline: `test_parse` passes,
-`test_1` fails (`0 != 17`); the other 7 given tests were commented out. Now 23/23 pass (9 given + 14 new).
+`test_1` fails (`0 != 17`); the other 7 given tests were commented out. Now 25/25 pass (9 given + 16 new).
 
 **Cost model (not shown; derived from the expected totals):**
 
@@ -34,13 +34,8 @@ No `????` values.
 ## 3. Brute Force
 **Algorithm:** inline every temporary into `result` (forward substitution), fold number-only operators.
 
-**AI prompt:**
-```text
-In compiler.py, add `optimize_instructions_naive(instructions)` returning one line. Use forward
-substitution with ast: replace each temp name by the tree it was last assigned, and fold an operator when
-both sides are numbers, except division by zero. Lines result never reads drop out. Return
-["result = <unparsed tree>"], and raise ValueError if result is never assigned.
-```
+Not implemented in `compiler.py`: only `optimize_instructions` (section 4) is. This is the baseline to explain
+first in an interview, and why it isn't enough. The numbers below were measured with a prototype, since removed.
 
 **Data structures:**
 - dict env: each name's latest expression tree.
@@ -72,11 +67,12 @@ division as a barrier), then cheapest printing.
 
 **AI prompt:**
 ```text
-In compiler.py, implement `optimize_instructions(instructions)` and keep its signature.
-Naive inlining copies a reused temp each time and misses like terms; make it O(L·k). Do a forward
-symbolic pass: each temp is a dict {sorted factors: Fraction coefficient}, () for the constant. A sum
-inside a product, or any division unless both sides are numbers, becomes one opaque factor. Emit one
-result line, equal in value to naive.
+In compiler.py, implement `optimize_instructions(instructions)`. Use one forward pass that keeps each name
+as a sum-of-products dict {sorted factors: Fraction}, O(L·k log k). Apply: 1. Inlining: substitute each
+temp's latest form, drop lines result never uses. 2. Algebraic simplification: fold constants, merge and
+cancel like terms, fold / only between numbers, never x / 0. 3. Cheapest printing: x * c as additions when
+cheaper, pull out common factors, never distribute. Return ["result = <expr>"], raise ValueError if result
+is unassigned; keep the signature.
 ```
 
 **Data structures:**
@@ -116,10 +112,35 @@ def emit(form):
 Time O(L·n·k log k), Space O(V·k). *Where:* L = lines, n = operators per line, k = terms in one form,
 V = names assigned.
 
+**Optimizations applied.** Every example is the full program, each line with its cost. A line costs 1, plus
+`+` 1, `-` 1, `*` 4, `/` 6. Memory = temps assigned (`result` not counted). All numbers come from running the code.
+
+| # | Optimization | Before: every line (cost) | Before total (ops, mem) | After: every line (cost) | After total | Where |
+|---|---|---|---|---|---|---|
+| 1 | Inline every temp into `result` | `res1 = var1 + var2` (1 + 1 = 2)<br>`result = res1` (1) | (3, 1) | `result = var1 + var2` (1 + 1 = 2) | (2, 0) | `optimize_instructions` |
+| 2 | Drop lines `result` never uses | `res1 = var1 + var2` (1 + 1 = 2)<br>`res2 = var3 * 9` (1 + 4 = 5), never read<br>`result = res1` (1) | (8, 2) | `result = var1 + var2` (1 + 1 = 2) | (2, 0) | `optimize_instructions` |
+| 3 | Reassigned temp uses its latest value | `res1 = var1 + var2` (1 + 1 = 2)<br>`res1 = res1 * var3` (1 + 4 = 5)<br>`result = res1` (1) | (8, 1) | `result = (var1 + var2) * var3` (1 + 1 + 4 = 6) | (6, 0) | forward pass in `_to_form` |
+| 4 | Fold constants exactly (`Fraction`) | `result = 2 * 3 + 4` (1 + 4 + 1 = 6) | (6, 0) | `result = 10` (1) | (1, 0) | `_add`, `_multiply`, `_divide` |
+| 5 | Combine like terms | `res1 = var1 + var2` (1 + 1 = 2)<br>`result = res1 + var1` (1 + 1 = 2) | (4, 1) | `result = var1 + var1 + var2` (1 + 1 + 1 = 3) | (3, 0) | `_add` |
+| 6 | Cancel terms that sum to zero | `res1 = var1 + var2` (1 + 1 = 2)<br>`result = res1 - var1` (1 + 1 = 2) | (4, 1) | `result = var2` (1) | (1, 0) | `_add` drops 0 coefficients |
+| 7a | Multiply by 0 | `result = var1 * 0 + var2` (1 + 4 + 1 = 6) | (6, 0) | `result = var2` (1) | (1, 0) | `_scale`, `_constant_form` |
+| 7b | Multiply by 1, add 0 | `result = var1 * 1 + 0` (1 + 4 + 1 = 6) | (6, 0) | `result = var1` (1) | (1, 0) | `_scale`, `_constant_form` |
+| 8 | Merge numbers in a product | `result = 2 * var1 * 5` (1 + 4 + 4 = 9) | (9, 0) | `result = var1 * 10` (1 + 4 = 5) | (5, 0) | `_multiply` |
+| 9 | `a * b` and `b * a` are the same term | `result = var2 * var1 + var1 * var2` (1 + 4 + 1 + 4 = 10) | (10, 0) | `result = var1 * var2 * 2` (1 + 4 + 4 = 9) | (9, 0) | sorted factor tuple |
+| 10 | `x * c` → repeated `+` when cheaper (c ≤ 4; at 5 it ties, so `*` stays) | `result = var1 * 3` (1 + 4 = 5) | (5, 0) | `result = var1 + var1 + var1` (1 + 1 + 1 = 3) | (3, 0) | `_scaled` |
+| 11 | Pull out a shared whole-number factor | `result = var1 * 6 + var2 * 6` (1 + 4 + 1 + 4 = 10) | (10, 0) | `result = (var1 + var2) * 6` (1 + 1 + 4 = 6) | (6, 0) | `_emit_factored` |
+| 12 | Never multiply out a sum (distributing would be `var1 * 5 + var2 * 5` = 10) | `res1 = var1 + var2` (1 + 1 = 2)<br>`result = res1 * 5` (1 + 4 = 5) | (7, 1) | `result = (var1 + var2) * 5` (1 + 1 + 4 = 6) | (6, 0) | `_as_product` |
+| 13 | Subtract a term instead of multiplying by −1 | `result = var2 - var1 * 2` (1 + 1 + 4 = 6) | (6, 0) | `result = var2 - (var1 + var1)` (1 + 1 + 1 = 3) | (3, 0) | `_emit_terms` |
+| 14 | Fold a division only when both sides are numbers (`test_5_opt`) | `res1 = var1 * 30` (1 + 4 = 5)<br>`result = 100 * res1 / 10` (1 + 4 + 6 = 11) | (16, 1) | `result = (var1 / 10) * 3000` (1 + 6 + 4 = 11) | (11, 0) | `_divide` |
+| 15 | Never fold division by zero (keeps the runtime error) | `res1 = 5 - 5` (1 + 1 = 2)<br>`result = var1 / res1` (1 + 6 = 7) | (9, 1) | `result = var1 / 0` (1 + 6 = 7) | (7, 0) | `_divide` |
+
+**Not applied (on purpose):** keeping a costly reused temp (memory always wins, see section 6), and pulling
+out a common non-constant factor such as `(var1 * var2 / var3) * (var4 + var5)`.
+
 ## 5. Complexity
 | | Time | Space | Measured |
 |---|---|---|---|
-| Naive inline | O(L·n + output), output ×2 per reused temp | O(output) | doubling chain n=18: 1.48 s, n=20: 6.19 s (8.4 M chars); linear chain of 1,000 lines: `RecursionError` |
+| Naive inline (not implemented; prototype) | O(L·n + output), output ×2 per reused temp | O(output) | doubling chain n=18: 1.48 s, n=20: 6.19 s (8.4 M chars); linear chain of 1,000 lines: `RecursionError` |
 | Normal form | O(L·n·k log k) | O(V·k) | doubling n=10,000: 0.13 s; 100k lines: 1.88 s; 200k lines: 3.78 s; peak 0.1 MB |
 
 *Where:* L = lines, n = operators per line, k = terms in one form, V = names assigned.
@@ -127,8 +148,20 @@ V = names assigned.
 ## 6. Non-coding answers
 - **Where does it break?** Naive breaks once a temp is reused about 20 times in a chain; the normal form scales
   with lines times terms, about 2 s per 100,000 lines, mostly parsing.
-- **Trade-off:** inlining sets memory to 0 but can repeat work when a temp is used many times. If runtime mattered
-  more than memory, I would keep a temp whose expression is costly and reused.
+- **Trade-off (memory vs. operations):** when a subexpression is used more than once, keeping it in a temp costs
+  1 memory but computes it once, and inlining it costs 0 memory but computes it at every use. The optimizer
+  always inlines, so memory always wins:
+
+  | Program | Original (ops, mem) | Optimized (ops, mem) | Effect |
+  |---|---|---|---|
+  | `res1 = var1 * var2 / var3`<br>`result = res1 * var4 + res1 * var5` | (21, 1) | (30, 0) | −1 memory, **+9 ops**: the costly `* /` (10 ops) is recomputed |
+  | `res1 = var1 + var2`<br>`result = res1 + res1` | (4, 1) | (4, 0) | −1 memory, +0 ops: a cheap temp is free to inline |
+
+  Inlining pays when the temp's expression cost × (uses − 1) ≤ 1, the cost of the line it removes. Costly case:
+  10 × 1 = 10 > 1, so +9; cheap case: 1 × 1 = 1, so break-even. Two
+  fixes, in order: (1) pull out a common non-constant factor, giving `(var1 * var2 / var3) * (var4 + var5)` =
+  (16, 0), which beats both; (2) if runtime mattered more than memory, keep a temp when inlining it costs more
+  operations. Both cases are pinned by tests (rows 17-18 in section 7), so a policy change shows up as a failure.
 - **Contract change:** if weights became inputs, `evaluate_operations_cost(ops, weights=DEFAULT)` keeps old
   callers working; the printing choices (`x + x`, factoring) must read the same weights.
 - **The data:** files are tiny (3-5 lines), only `+ - * /`, small integer constants, and temps get reassigned
@@ -159,10 +192,12 @@ the expected output line and (runtime, memory) for each, using + 1, - 1, * 4, / 
 | 10 | forms | divide by zero | `res1 = 5 - 5; var1 / res1` → `var1 / 0`, still raises | `test_division_by_zero_is_kept_not_folded` |
 | 11 | forms | division barrier | `30 / 4` → `7.5`; `100 * (var1 * 30) / 10` → `(var1 / 10) * 3000`, cost 11 | `test_division_is_a_folding_barrier_unless_both_sides_are_numbers` |
 | 12 | both | no mutation | input list unchanged | `test_input_list_is_not_modified` |
-| 13 | both | value kept | all 7 files equal on random inputs; opt ≤ naive cost | `test_data_programs_keep_their_value` |
-| 14 | cross-check | random programs | 400 programs: original = optimized = naive | `test_random_programs_match_original_and_naive` |
+| 13 | both | value kept | all 7 files equal on random inputs; optimized cost ≤ original cost | `test_data_programs_keep_their_value` |
+| 14 | cross-check | random programs | 400 programs: optimized = original on fixed inputs | `test_random_programs_match_original` |
 | 15 | scale | reused temp | doubled 60 times → `var1 * 1152921504606846976` | `test_reused_temporary_does_not_blow_up` |
 | 16 | scale | 100k lines | under 5 s, memory 0, same value | `test_scale_100k_lines` |
+| 17 | trade-off | costly temp reused | `res1 = var1 * var2 / var3; result = res1 * var4 + res1 * var5` → (21, 1) to (30, 0) | `test_reused_expensive_temp_trades_operations_for_memory` |
+| 18 | trade-off | cheap temp reused | `res1 = var1 + var2; result = res1 + res1` → (4, 1) to (4, 0) | `test_reused_cheap_temp_has_no_trade_off` |
 
 ## 8. Gotchas
 - The weights are inferred, not given; say so out loud and show the equations before coding. `-` 1, `/` 6 vs

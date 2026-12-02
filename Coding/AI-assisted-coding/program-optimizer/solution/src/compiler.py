@@ -1,7 +1,6 @@
 # NEW: imports, cost model and shared helpers.
 # Variables: L = program lines, n = operator nodes in a line, k = terms in one normal form.
 import ast
-import operator
 from fractions import Fraction
 from math import gcd, lcm
 
@@ -10,7 +9,6 @@ from math import gcd, lcm
 OP_COST = {ast.Add: 1, ast.Sub: 1, ast.Mult: 4, ast.Div: 6}
 ASSIGN_COST = 1
 RESULT_VAR = "result"
-_FOLD = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 _ALLOWED = (ast.Expression, ast.Name, ast.Constant, ast.expr_context)
 MAX_REPEAT = 5  # x * c as c - 1 additions only pays off for c <= 5 when * costs 4 and + costs 1
 
@@ -59,12 +57,14 @@ def optimize_instructions(instructions):
     Returns:
         list[str]: Optimized set of instructions
     """
-    # AI prompt: "In compiler.py, implement `optimize_instructions(instructions)` and keep its signature.
-    # Naive inlining copies a reused temp each time and misses like terms; make it O(L·k). Do a forward
-    # symbolic pass: each temp is a dict {sorted factors: Fraction coefficient}, () for the constant. A sum
-    # inside a product, or any division unless both sides are numbers, becomes one opaque factor. Emit one
-    # result line, equal in value to naive."
-    # Optimized: symbolic forward pass to a sum-of-products normal form. Time O(L·k log k), Space O(V·k)
+    # AI prompt:
+    # "In compiler.py, implement `optimize_instructions(instructions)`. Use one forward pass that keeps each name
+    # as a sum-of-products dict {sorted factors: Fraction}, O(L·k log k). Apply: 1. Inlining: substitute each
+    # temp's latest form, drop lines result never uses. 2. Algebraic simplification: fold constants, merge and
+    # cancel like terms, fold / only between numbers, never x / 0. 3. Cheapest printing: x * c as additions when
+    # cheaper, pull out common factors, never distribute. Return ["result = <expr>"], raise ValueError if result
+    # is unassigned; keep the signature."
+    # Symbolic forward pass to a sum-of-products normal form. Time O(L·k log k), Space O(V·k)
     # where V = distinct names assigned.
     env = {}
     for line in instructions:  # O(L) lines, each merges at most O(k) terms
@@ -73,23 +73,6 @@ def optimize_instructions(instructions):
     if RESULT_VAR not in env:
         raise ValueError(f"program never assigns {RESULT_VAR!r}")
     return [f"{RESULT_VAR} = {_emit(env[RESULT_VAR])}"]
-
-
-# NEW: baseline optimizer, kept to compare against optimize_instructions in tests and benchmarks.
-# AI prompt: "In compiler.py, add `optimize_instructions_naive(instructions)` returning one line. Use forward
-# substitution with ast: replace each temp name by the tree it was last assigned, and fold an operator when
-# both sides are numbers, except division by zero. Lines result never reads drop out. Return
-# ["result = <unparsed tree>"], and raise ValueError if result is never assigned."
-# Naive inline: substitute trees and fold numbers. Time O(L·n) to build, but printing is O(output),
-# which doubles every time a temp is used twice.
-def optimize_instructions_naive(instructions):
-    env = {}
-    for line in instructions:  # O(L) lines; trees are shared, not copied
-        target, expr = _split_assignment(line)
-        env[target] = _inline(ast.parse(expr, mode="eval").body, env)
-    if RESULT_VAR not in env:
-        raise ValueError(f"program never assigns {RESULT_VAR!r}")
-    return [f"{RESULT_VAR} = {ast.unparse(env[RESULT_VAR])}"]
 
 
 # NEW: splits "target = expr" and rejects anything else. Time O(line length)
@@ -113,26 +96,6 @@ def _expression_cost(expr):
         elif isinstance(node, (ast.BinOp, ast.UnaryOp)) or not isinstance(node, (*_ALLOWED, ast.operator, ast.unaryop)):
             raise ValueError(f"unsupported syntax in {expr!r}")
     return cost
-
-
-# NEW: naive inliner used by optimize_instructions_naive. Time O(n) per line
-def _inline(node, env):
-    if isinstance(node, ast.Name):
-        return env.get(node.id, node)
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
-        operand = _inline(node.operand, env)
-        if isinstance(operand, ast.Constant):
-            return ast.Constant(-operand.value if isinstance(node.op, ast.USub) else operand.value)
-        return ast.UnaryOp(node.op, operand)
-    if isinstance(node, ast.BinOp) and type(node.op) in OP_COST:
-        left, right = _inline(node.left, env), _inline(node.right, env)
-        both_numbers = isinstance(left, ast.Constant) and isinstance(right, ast.Constant)
-        if both_numbers and not (isinstance(node.op, ast.Div) and right.value == 0):
-            return ast.Constant(_FOLD[type(node.op)](left.value, right.value))
-        return ast.BinOp(left, node.op, right)
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        return node
-    raise ValueError(f"unsupported syntax: {ast.unparse(node)}")
 
 
 # NEW: a normal form is {factors: coefficient}. factors is a sorted tuple of factor strings (one product);
