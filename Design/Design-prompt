@@ -201,6 +201,7 @@ The subsections below then explain each component in depth.
 ### 5.4 Cache
 - Define invalidation or update behavior, TTLs, eviction policy such as LRU or LFU, and acceptable staleness.
 - Address cache misses, negative caching where useful, stampedes, and cache/database inconsistency.
+- For a burst of identical reads, consider request coalescing (single-flight) before a cache: concurrent requests for the same key share one in-flight query, so only requests that arrive while it is running are served, with no staleness, TTL, or invalidation to manage. Add a cache only if requests arriving after that query finishes must also be absorbed, and accept the expiration and invalidation cost that comes with it.
 - Explain how cold starts or cache loss affect database capacity and how load is bounded.
 
 ### 5.5 CAP Theorem
@@ -324,7 +325,7 @@ If a subsection doesn't apply to the problem, say why in one line.
 
 ### Common Patterns to Reuse
 Name the pattern when it applies and say why it fits:
-- **Scaling reads:** index, cache-aside, read replicas, CDN; hot-key mitigation.
+- **Scaling reads:** index, request coalescing for bursts of identical in-flight reads, cache-aside, read replicas, CDN; hot-key mitigation.
 - **Scaling writes:** sharding, batching, queues, write-optimized stores; hot partitions.
 - **Realtime updates:** polling vs. long polling vs. SSE vs. WebSocket; pub/sub fan-out; reconnect with a cursor.
 - **Contention:** conditional updates, optimistic concurrency, locks with TTL; one owner per contended entity.
